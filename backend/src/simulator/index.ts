@@ -1,6 +1,8 @@
 import { config } from '../config';
 import { logger } from '../utils/logger';
 import { getPool } from '../database/connection';
+import { serviceSeeds } from '../database/seed';
+import { demoStore } from '../demo/store';
 import { broadcastMessage } from '../api/websocket';
 import { sleep, roundTo } from '../utils/helpers';
 import { ServiceStatus, MetricType } from '../models/types';
@@ -9,7 +11,7 @@ import dotenv from 'dotenv';
 dotenv.config();
 
 // ── Service Simulation Profiles ───────────────────────────
-interface ServiceProfile {
+export interface ServiceProfile {
   name: string;
   baseLatency: number;
   latencyJitter: number;
@@ -21,7 +23,8 @@ interface ServiceProfile {
   degradationProbability: number;
 }
 
-const serviceProfiles: ServiceProfile[] = [
+/** The 26 simulated service profiles (names match database/seed.ts). */
+export const serviceProfiles: ServiceProfile[] = [
   { name: 'api-gateway', baseLatency: 45, latencyJitter: 15, baseCpu: 35, baseMemory: 55, baseErrorRate: 0.5, baseThroughput: 2400, failureProbability: 0.002, degradationProbability: 0.01 },
   { name: 'auth-service', baseLatency: 65, latencyJitter: 20, baseCpu: 28, baseMemory: 42, baseErrorRate: 0.3, baseThroughput: 1800, failureProbability: 0.003, degradationProbability: 0.015 },
   { name: 'user-service', baseLatency: 38, latencyJitter: 12, baseCpu: 22, baseMemory: 38, baseErrorRate: 0.2, baseThroughput: 1500, failureProbability: 0.001, degradationProbability: 0.008 },
@@ -67,15 +70,36 @@ function shouldOccur(probability: number): boolean {
 }
 
 // ── Simulator ─────────────────────────────────────────────
-class MetricSimulator {
+export class MetricSimulator {
   private serviceIds: Map<string, string> = new Map();
   private running = false;
   private tickCount = 0;
   private degradedServices: Set<string> = new Set();
   private downServices: Set<string> = new Set();
 
+  /**
+   * @param inMemory Demo mode without a database: seed/tick the in-memory
+   *   store instead of Postgres. With a database, initialize() seeds the
+   *   26 services (idempotently) and ticks write metrics/status to it.
+   */
+  constructor(private readonly inMemory: boolean = false) {}
+
   async initialize(): Promise<void> {
+    if (this.inMemory) {
+      demoStore.ensureSeeded(serviceProfiles);
+      this.serviceIds = demoStore.serviceIdByName();
+      logger.info(`Simulator loaded ${this.serviceIds.size} services (in-memory demo store)`);
+      return;
+    }
     const pool = getPool();
+    for (const seed of serviceSeeds) {
+      await pool.query(
+        `INSERT INTO services (name, host, port, status, environment, region, last_heartbeat)
+         VALUES ($1, $2, $3, 'healthy', $4, $5, NOW())
+         ON CONFLICT (name) DO NOTHING`,
+        [seed.name, seed.host, seed.port, seed.environment, seed.region]
+      );
+    }
     const result = await pool.query('SELECT id, name FROM services ORDER BY name');
     for (const row of result.rows) {
       this.serviceIds.set(row.name, row.id);
@@ -100,7 +124,7 @@ class MetricSimulator {
   }
 
   private async tick(): Promise<void> {
-    const pool = getPool();
+    const pool = this.inMemory ? null : getPool();
     const now = new Date().toISOString();
     const batchValues: any[] = [];
     const batchPlaceholders: string[] = [];
@@ -162,25 +186,34 @@ class MetricSimulator {
         { type: MetricType.RequestCount, value: Math.max(0, requestCount), unit: 'count' },
       ];
 
-      for (const m of metrics) {
-        batchPlaceholders.push(
-          `($${paramIndex}, $${paramIndex + 1}, $${paramIndex + 2}, $${paramIndex + 3}, $${paramIndex + 4}, $${paramIndex + 5})`
-        );
-        batchValues.push(now, serviceId, m.type, m.value, m.unit, JSON.stringify({}));
-        paramIndex += 6;
-      }
-
-      // Update service status in DB
       const status: ServiceStatus = isDown
         ? ServiceStatus.Down
         : isDegraded
           ? ServiceStatus.Degraded
           : ServiceStatus.Healthy;
 
-      await pool.query(
-        'UPDATE services SET status = $1, last_heartbeat = NOW(), updated_at = NOW() WHERE id = $2',
-        [status, serviceId]
-      );
+      if (this.inMemory) {
+        demoStore.recordTick(
+          profile.name,
+          status,
+          Object.fromEntries(metrics.map((m) => [m.type, m.value])),
+          new Date(now)
+        );
+      } else {
+        for (const m of metrics) {
+          batchPlaceholders.push(
+            `($${paramIndex}, $${paramIndex + 1}, $${paramIndex + 2}, $${paramIndex + 3}, $${paramIndex + 4}, $${paramIndex + 5})`
+          );
+          batchValues.push(now, serviceId, m.type, m.value, m.unit, JSON.stringify({}));
+          paramIndex += 6;
+        }
+
+        // Update service status in DB
+        await pool!.query(
+          'UPDATE services SET status = $1, last_heartbeat = NOW(), updated_at = NOW() WHERE id = $2',
+          [status, serviceId]
+        );
+      }
 
       // Broadcast real-time metric update
       broadcastMessage({
@@ -200,7 +233,7 @@ class MetricSimulator {
     }
 
     // Batch insert all metrics
-    if (batchPlaceholders.length > 0) {
+    if (pool && batchPlaceholders.length > 0) {
       try {
         await pool.query(
           `INSERT INTO metrics (time, service_id, metric_type, value, unit, tags) VALUES ${batchPlaceholders.join(', ')}`,
@@ -249,7 +282,30 @@ class MetricSimulator {
   }
 }
 
-// ── Main ──────────────────────────────────────────────────
+let demoSimulator: MetricSimulator | null = null;
+
+/**
+ * Start the simulator inside the backend process (demo mode). Ticks every
+ * 2s, updates service status/metrics (DB or in-memory store) and broadcasts
+ * `metric-update` over the shared WebSocket server.
+ */
+export async function startDemoSimulator(inMemory: boolean): Promise<MetricSimulator> {
+  if (demoSimulator) return demoSimulator;
+  demoSimulator = new MetricSimulator(inMemory);
+  await demoSimulator.initialize();
+  // start() loops until stop(); run it without blocking server bootstrap.
+  demoSimulator.start().catch((error: any) =>
+    logger.error('Demo simulator stopped with error', { error: error.message })
+  );
+  return demoSimulator;
+}
+
+export function stopDemoSimulator(): void {
+  demoSimulator?.stop();
+  demoSimulator = null;
+}
+
+// ── Main (standalone: `npm run simulate`) ─────────────────
 async function main(): Promise<void> {
   const simulator = new MetricSimulator();
 
@@ -273,4 +329,8 @@ async function main(): Promise<void> {
   }
 }
 
-main();
+// Only auto-run when executed directly, not when imported by the backend
+// for in-process demo mode.
+if (require.main === module) {
+  main();
+}

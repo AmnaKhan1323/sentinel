@@ -1,11 +1,16 @@
 import { Router, Request, Response } from 'express';
 import { query } from '../../database/connection';
+import { demoStore, isDemoStoreEnabled } from '../../demo/store';
 import { logger } from '../../utils/logger';
 
 const router = Router();
 
 // GET / - List incidents with optional filters
 router.get('/', async (req: Request, res: Response) => {
+  if (isDemoStoreEnabled()) {
+    res.json(demoStore.listIncidents(req.query as Record<string, any>));
+    return;
+  }
   try {
     const { status, severity, limit, offset } = req.query;
 
@@ -49,6 +54,12 @@ router.get('/', async (req: Request, res: Response) => {
 
 // GET /:id - Incident detail
 router.get('/:id', async (req: Request, res: Response) => {
+  if (isDemoStoreEnabled()) {
+    const data = demoStore.getIncident(req.params.id);
+    if (!data) { res.status(404).json({ error: 'Incident not found' }); return; }
+    res.json({ data });
+    return;
+  }
   try {
     const { id } = req.params;
 
@@ -99,6 +110,11 @@ router.post('/', async (req: Request, res: Response) => {
       return;
     }
 
+    if (isDemoStoreEnabled()) {
+      res.status(201).json({ data: demoStore.createIncident(req.body) });
+      return;
+    }
+
     const result = await query(
       `INSERT INTO incidents (title, description, severity, status, services, started_at)
        VALUES ($1, $2, $3, 'investigating', $4, NOW())
@@ -115,6 +131,12 @@ router.post('/', async (req: Request, res: Response) => {
 
 // PUT /:id - Update incident status
 router.put('/:id', async (req: Request, res: Response) => {
+  if (isDemoStoreEnabled()) {
+    const data = demoStore.updateIncident(req.params.id, req.body);
+    if (!data) { res.status(404).json({ error: 'Incident not found' }); return; }
+    res.json({ data, message: 'Incident updated' });
+    return;
+  }
   try {
     const { id } = req.params;
     const { title, description, severity, status, services } = req.body;
@@ -148,6 +170,14 @@ router.put('/:id', async (req: Request, res: Response) => {
 
 // DELETE /:id - Delete incident
 router.delete('/:id', async (req: Request, res: Response) => {
+  if (isDemoStoreEnabled()) {
+    if (!demoStore.deleteIncident(req.params.id)) {
+      res.status(404).json({ error: 'Incident not found' });
+      return;
+    }
+    res.json({ message: 'Incident deleted' });
+    return;
+  }
   try {
     const { id } = req.params;
 

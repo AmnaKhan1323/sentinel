@@ -1,0 +1,29 @@
+# Sentinel backend — Render free-tier web service (demo mode).
+# Frontend deploys separately on Vercel (root directory: frontend).
+# Demo mode needs no Kafka/Redis and no database: the simulator runs
+# in-process and the API serves an in-memory store unless DATABASE_URL
+# (e.g. Neon free Postgres) is set, in which case it seeds/ticks the DB.
+services:
+  - type: web
+    name: sentinel-backend
+    runtime: node
+    plan: free
+    rootDir: backend
+    buildCommand: npm ci && npm run build
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DEMO_MODE
+        value: "true"
+      # Set to the Vercel URL once known, e.g. https://sentinel.vercel.app
+      # (comma-separated for multiple origins; unset allows any origin).
+      - key: CORS_ORIGIN
+        sync: false
+      - key: API_KEY
+        sync: false
+      # Optional: Neon/Postgres connection string. Leave unset for the
+      # fully in-memory demo.
+      - key: DATABASE_URL
+        sync: false

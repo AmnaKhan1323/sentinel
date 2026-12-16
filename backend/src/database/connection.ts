@@ -5,6 +5,13 @@ import fs from 'fs';
 import path from 'path';
 
 let pool: Pool;
+let databaseAvailable = false;
+
+/** True after initializeDatabase() succeeds. In demo mode the API falls
+ *  back to the in-memory store while this is false. */
+export function isDatabaseAvailable(): boolean {
+  return databaseAvailable;
+}
 
 export function getPool(): Pool {
   if (!pool) {
@@ -13,6 +20,10 @@ export function getPool(): Pool {
       max: config.database.maxConnections,
       idleTimeoutMillis: 30000,
       connectionTimeoutMillis: 5000,
+      // Managed Postgres (Neon etc.) requires TLS; local/Docker does not.
+      ssl: /sslmode=require|neon\.tech/.test(config.database.url)
+        ? { rejectUnauthorized: false }
+        : undefined,
     });
 
     pool.on('error', (err) => {
@@ -41,8 +52,10 @@ export async function initializeDatabase(): Promise<void> {
       await applyInlineSchema(client);
     }
 
+    databaseAvailable = true;
     logger.info('Database initialization complete');
   } catch (error: any) {
+    databaseAvailable = false;
     logger.error('Database initialization failed', { error: error.message });
     throw error;
   } finally {
@@ -51,8 +64,22 @@ export async function initializeDatabase(): Promise<void> {
 }
 
 async function applyInlineSchema(client: PoolClient): Promise<void> {
+  // TimescaleDB is optional: plain Postgres (e.g. Neon free tier) has no
+  // timescaledb extension, and the schema/queries below work without it.
+  try {
+    await client.query('CREATE EXTENSION IF NOT EXISTS timescaledb CASCADE');
+  } catch (err: any) {
+    logger.warn('TimescaleDB extension unavailable — using plain Postgres tables', {
+      error: err.message,
+    });
+  }
+  try {
+    await client.query('CREATE EXTENSION IF NOT EXISTS "pgcrypto"');
+  } catch {
+    // gen_random_uuid() is built into Postgres 13+, pgcrypto is not required.
+  }
+
   await client.query(`
-    CREATE EXTENSION IF NOT EXISTS timescaledb CASCADE;
 
     CREATE TABLE IF NOT EXISTS services (
       id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -124,15 +151,16 @@ async function applyInlineSchema(client: PoolClient): Promise<void> {
     );
   `);
 
-  // Convert metrics to hypertable
+  // Convert metrics to a hypertable when TimescaleDB is present; on plain
+  // Postgres create_hypertable does not exist and metrics stays a table.
   try {
     await client.query(`
       SELECT create_hypertable('metrics', 'time', if_not_exists => TRUE);
     `);
   } catch (err: any) {
-    if (!err.message.includes('already a hypertable')) {
-      throw err;
-    }
+    logger.warn('Skipping hypertable conversion (TimescaleDB not available)', {
+      error: err.message,
+    });
   }
 
   // Create indexes

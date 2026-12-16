@@ -24,6 +24,24 @@
 
 ---
 
+## 🚀 Live Demo
+
+**Live demo:** _URL TBD_ (frontend on Vercel, backend on Render free tier)
+
+The hosted demo runs the backend with `DEMO_MODE=true`: the built-in
+simulator runs in-process and generates live telemetry for all 26 services,
+with no Kafka/Redis required. Without a `DATABASE_URL` it serves from an
+in-memory store (data resets on restart); with one (e.g. Neon free Postgres)
+it seeds and persists to the database — plain Postgres works, TimescaleDB
+features are used automatically when available. Note the free-tier backend
+sleeps when idle, so the first load may take ~30–60s to wake up.
+
+Deploy config: [`render.yaml`](render.yaml) (backend) + Vercel with root
+directory `frontend`. Frontend env: `NEXT_PUBLIC_API_URL` = backend origin
+(without `/api`), `NEXT_PUBLIC_WS_URL` = `wss://<backend>/ws`.
+
+---
+
 ## 📸 Screenshots
 
 <div align="center">

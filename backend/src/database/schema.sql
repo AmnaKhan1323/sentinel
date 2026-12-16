@@ -3,9 +3,21 @@
 -- Database Schema (TimescaleDB)
 -- =============================================
 
--- Enable TimescaleDB extension
-CREATE EXTENSION IF NOT EXISTS timescaledb CASCADE;
-CREATE EXTENSION IF NOT EXISTS "pgcrypto";
+-- Enable TimescaleDB extension when available. Guarded so this schema also
+-- applies cleanly on plain Postgres (e.g. Neon free tier), where the
+-- timescaledb extension does not exist and metrics stays a regular table.
+DO $$
+BEGIN
+    EXECUTE 'CREATE EXTENSION IF NOT EXISTS timescaledb CASCADE';
+EXCEPTION WHEN OTHERS THEN
+    RAISE NOTICE 'TimescaleDB unavailable, continuing with plain Postgres: %', SQLERRM;
+END $$;
+DO $$
+BEGIN
+    EXECUTE 'CREATE EXTENSION IF NOT EXISTS "pgcrypto"';
+EXCEPTION WHEN OTHERS THEN
+    RAISE NOTICE 'pgcrypto unavailable (gen_random_uuid is built into PG13+): %', SQLERRM;
+END $$;
 
 -- =============================================
 -- Services Table
@@ -35,8 +47,13 @@ CREATE TABLE IF NOT EXISTS metrics (
     tags JSONB DEFAULT '{}'
 );
 
--- Convert to hypertable (TimescaleDB)
-SELECT create_hypertable('metrics', 'time', if_not_exists => TRUE);
+-- Convert to hypertable (TimescaleDB only; skipped on plain Postgres)
+DO $$
+BEGIN
+    PERFORM create_hypertable('metrics', 'time', if_not_exists => TRUE);
+EXCEPTION WHEN OTHERS THEN
+    RAISE NOTICE 'Skipping hypertable conversion: %', SQLERRM;
+END $$;
 
 -- =============================================
 -- Health Checks Table
@@ -111,7 +128,12 @@ CREATE INDEX IF NOT EXISTS idx_incidents_status ON incidents (status, started_at
 
 -- =============================================
 -- Continuous Aggregates (1-minute rollups)
+-- TimescaleDB only: continuous aggregates, refresh policies and retention
+-- are skipped on plain Postgres (queries use standard SQL bucketing).
 -- =============================================
+DO $$
+BEGIN
+    EXECUTE $timescale$
 CREATE MATERIALIZED VIEW IF NOT EXISTS metrics_1min
 WITH (timescaledb.continuous) AS
 SELECT
@@ -129,9 +151,6 @@ FROM metrics
 GROUP BY bucket, service_id, metric_type
 WITH NO DATA;
 
--- =============================================
--- Continuous Aggregates (1-hour rollups)
--- =============================================
 CREATE MATERIALIZED VIEW IF NOT EXISTS metrics_1hr
 WITH (timescaledb.continuous) AS
 SELECT
@@ -149,9 +168,6 @@ FROM metrics
 GROUP BY bucket, service_id, metric_type
 WITH NO DATA;
 
--- =============================================
--- Refresh Policies for Continuous Aggregates
--- =============================================
 SELECT add_continuous_aggregate_policy('metrics_1min',
     start_offset => INTERVAL '3 hours',
     end_offset => INTERVAL '1 minute',
@@ -166,7 +182,8 @@ SELECT add_continuous_aggregate_policy('metrics_1hr',
     if_not_exists => TRUE
 );
 
--- =============================================
--- Data Retention Policy (30 days for raw data)
--- =============================================
 SELECT add_retention_policy('metrics', INTERVAL '30 days', if_not_exists => TRUE);
+    $timescale$;
+EXCEPTION WHEN OTHERS THEN
+    RAISE NOTICE 'Skipping TimescaleDB continuous aggregates/policies: %', SQLERRM;
+END $$;
