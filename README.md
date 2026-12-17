@@ -2,6 +2,9 @@
 
 # 🛡️ Sentinel — Distributed Infrastructure Monitor
 
+**🚀 Live demo:** [https://sentinel-nine-blue-75.vercel.app](https://sentinel-nine-blue-75.vercel.app)
+
+
 ![Sentinel Banner](https://img.shields.io/badge/Sentinel-Infrastructure%20Monitor-10B981?style=for-the-badge&logo=grafana&logoColor=white)
 ![Build](https://img.shields.io/badge/Build-Passing-brightgreen?style=for-the-badge)
 ![Throughput](https://img.shields.io/badge/Throughput-12.4k%20req%2Fs-blue?style=for-the-badge)
