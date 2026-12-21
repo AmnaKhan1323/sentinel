@@ -21,6 +21,21 @@ export const metadata: Metadata = {
   title: 'Sentinel — Infrastructure Monitor',
   description: 'Real-time infrastructure monitoring dashboard for 26 microservices with anomaly detection, latency percentiles, and incident management.',
   icons: { icon: '/sentinel-logo.svg' },
+  metadataBase: new URL('https://sentinel-nine-blue-75.vercel.app'),
+  openGraph: {
+    title: 'Sentinel — Infrastructure Monitor',
+    description: 'Real-time monitoring for 26 microservices with alerts, incidents, and latency metrics.',
+    url: 'https://sentinel-nine-blue-75.vercel.app',
+    siteName: 'Sentinel',
+    type: 'website',
+    images: [{ url: '/og.png', width: 1200, height: 630, alt: 'Sentinel preview' }],
+  },
+  twitter: {
+    card: 'summary_large_image',
+    title: 'Sentinel — Infrastructure Monitor',
+    description: 'Real-time monitoring for 26 microservices with alerts, incidents, and latency metrics.',
+    images: ['/og.png'],
+  },
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
