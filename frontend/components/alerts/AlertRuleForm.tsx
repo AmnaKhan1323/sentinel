@@ -75,7 +75,7 @@ export default function AlertRuleForm({ services, onSubmit, onCancel }: AlertRul
         </div>
 
         {/* Metric + Condition + Threshold in a row */}
-        <div className="grid grid-cols-3 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <div>
             <label className={labelStyles}>Metric</label>
             <select value={metricType} onChange={(e) => setMetricType(e.target.value)} className={inputStyles}>
@@ -110,7 +110,7 @@ export default function AlertRuleForm({ services, onSubmit, onCancel }: AlertRul
         </div>
 
         {/* Severity + Cooldown */}
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
             <label className={labelStyles}>Severity</label>
             <div className="flex gap-2">

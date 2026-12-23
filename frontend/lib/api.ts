@@ -11,11 +11,63 @@ import type {
   Incident,
 } from '@/types';
 
+export const API_BASE_URL =
+  process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
+
+// The hosted backend runs on a free tier that sleeps when idle; a cold
+// start can take 30-60s+. 75s keeps the first request alive instead of
+// failing at 15s while the server is still waking up.
+export const API_TIMEOUT_MS = 75000;
+
 const api = axios.create({
-  baseURL: process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000',
-  timeout: 15000,
+  baseURL: API_BASE_URL,
+  timeout: API_TIMEOUT_MS,
   headers: { 'Content-Type': 'application/json' },
 });
+
+// Retry idempotent GETs on network errors / timeouts / 502-504 (typical
+// while a free-tier backend wakes) with backoff. Mutations never retry,
+// so an ack/resolve/create can never be submitted twice.
+api.interceptors.response.use(undefined, async (error) => {
+  const config = error?.config as
+    | (typeof error.config & { __retryCount?: number })
+    | undefined;
+  const status = error?.response?.status as number | undefined;
+  const retryable =
+    !error?.response || status === 502 || status === 503 || status === 504;
+  if (
+    config &&
+    (config.method || 'get').toLowerCase() === 'get' &&
+    retryable &&
+    (config.__retryCount ?? 0) < 2
+  ) {
+    config.__retryCount = (config.__retryCount ?? 0) + 1;
+    await new Promise((r) => setTimeout(r, 3000 * config.__retryCount!));
+    return api.request(config);
+  }
+  return Promise.reject(error);
+});
+
+let wakePromise: Promise<boolean> | null = null;
+
+/**
+ * Fire-and-forget health ping fired on app load so the free-tier backend
+ * starts waking before the first data request needs it. Safe to call
+ * repeatedly; concurrent calls share one request.
+ */
+export function wakeBackend(): Promise<boolean> {
+  if (!wakePromise) {
+    wakePromise = api
+      .get('/health', { timeout: API_TIMEOUT_MS })
+      .then(() => true)
+      .catch(() => false)
+      .finally(() => {
+        // Allow a later retry if the app stays open through another sleep.
+        setTimeout(() => (wakePromise = null), 60000);
+      });
+  }
+  return wakePromise;
+}
 
 // ── Dashboard ─────────────────────────────────────────────
 export async function fetchDashboardStats(): Promise<DashboardStats> {

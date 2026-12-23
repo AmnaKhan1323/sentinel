@@ -4,9 +4,9 @@
 
 ![Sentinel Banner](https://img.shields.io/badge/Sentinel-Infrastructure%20Monitor-10B981?style=for-the-badge&logo=grafana&logoColor=white)
 ![Build](https://img.shields.io/badge/Build-Passing-brightgreen?style=for-the-badge)
-![Throughput](https://img.shields.io/badge/Throughput-12.4k%20req%2Fs-blue?style=for-the-badge)
+![Demo](https://img.shields.io/badge/Demo-Simulated%20Telemetry-blue?style=for-the-badge)
 
-**Distributed cloud monitoring platform tracking 26 microservices with real-time health checks, latency percentile dashboards (p50/p95/p99), intelligent anomaly detection, and automated alerting — processing 12.4k req/s through Kafka event streaming.**
+**Distributed cloud monitoring platform tracking 26 simulated microservices with real-time health checks, latency percentile dashboards (p50/p95/p99), anomaly detection, and automated alerting. The hosted demo streams simulated telemetry from a built-in simulator; the full Docker stack adds Kafka event streaming, TimescaleDB, and Redis.**
 
 [![Node.js](https://img.shields.io/badge/Node.js-20-339933?style=flat-square&logo=node.js)](https://nodejs.org/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.3-3178C6?style=flat-square&logo=typescript)](https://www.typescriptlang.org/)
@@ -26,7 +26,7 @@
 
 ## 🚀 Live Demo
 
-**Live demo:** _URL TBD_ (frontend on Vercel, backend on Render free tier)
+**Live demo: https://sentinel-nine-blue-75.vercel.app** (frontend on Vercel, backend on Render free tier — first load may take up to ~60s while the backend wakes; the UI shows a waking message and retries automatically)
 
 The hosted demo runs the backend with `DEMO_MODE=true`: the built-in
 simulator runs in-process and generates live telemetry for all 26 services,
@@ -40,30 +40,29 @@ Deploy config: [`render.yaml`](render.yaml) (backend) + Vercel with root
 directory `frontend`. Frontend env: `NEXT_PUBLIC_API_URL` = backend origin
 (without `/api`), `NEXT_PUBLIC_WS_URL` = `wss://<backend>/ws`.
 
+### How to use the demo
+
+1. Open https://sentinel-nine-blue-75.vercel.app and wait for the waking
+   message to clear if the backend was asleep (up to ~60s, auto-retries).
+2. **Dashboard** — live stats, latency percentiles, throughput, alert feed,
+   and the 26-service status grid (updates via WebSocket + polling).
+3. **Services** — search/filter services; click one for p50/p95/p99 detail.
+4. **Alerts** — acknowledge or resolve alerts (mutations persist in the
+   demo store until the backend restarts).
+5. **Incidents** — create and update incidents.
+6. **Settings** — create/delete alert rules.
+7. On mobile, use the hamburger menu (top-left) for navigation.
+
+> Honest scope: all 26 services and their metrics are **simulated** by the
+> built-in demo simulator — no real infrastructure is monitored. Kafka,
+> TimescaleDB, and Redis run only in the full Docker stack (see Getting
+> Started); the hosted demo needs none of them.
+
 ---
 
 ## 📸 Screenshots
 
-<div align="center">
-<table>
-<tr>
-<td><img src="docs/screenshots/dashboard.png" alt="Dashboard" width="400"/></td>
-<td><img src="docs/screenshots/service-detail.png" alt="Service Detail" width="400"/></td>
-</tr>
-<tr>
-<td align="center"><em>Real-Time Dashboard</em></td>
-<td align="center"><em>Service Detail with Percentiles</em></td>
-</tr>
-<tr>
-<td><img src="docs/screenshots/alerts.png" alt="Alerts" width="400"/></td>
-<td><img src="docs/screenshots/incidents.png" alt="Incidents" width="400"/></td>
-</tr>
-<tr>
-<td align="center"><em>Alert Management</em></td>
-<td align="center"><em>Incident Timeline</em></td>
-</tr>
-</table>
-</div>
+Open the [live demo](https://sentinel-nine-blue-75.vercel.app) to see the dashboard, service detail, alerts, and incidents views with live simulated data.
 
 ---
 
@@ -76,7 +75,7 @@ directory `frontend`. Frontend env: `NEXT_PUBLIC_API_URL` = backend origin
 | 🧠 **Anomaly Detection** | Z-score based detection for latency spikes, gradual degradation, and service flatlines |
 | 🚨 **Automated Alerting** | Configurable alert rules with severity levels (critical/warning/info) and cooldown periods |
 | 💚 **Health Checks** | Periodic HTTP health checks (30s interval) with status tracking (healthy/degraded/down) |
-| 📈 **High Throughput** | Processes 12,400 req/s through Kafka event streaming with batch ingestion |
+| 📈 **Kafka Ingestion (full stack)** | Batch metric ingestion through Kafka in the Docker deployment; the hosted demo simulates throughput in-process (the ~12.4k req/s figure shown in the UI is simulated, not a measured production benchmark) |
 | ⏱️ **Time-Series Storage** | TimescaleDB hypertables with continuous aggregates for 1-min and 1-hour rollups |
 | 🔴 **Incident Management** | Create, track, and resolve incidents with affected service mapping |
 | 🌙 **Monitoring Dashboard** | Premium dark UI inspired by Datadog and Grafana with real-time WebSocket updates |
@@ -94,7 +93,7 @@ Cloud-native applications consist of dozens of microservices. When latency spike
 
 | Goal | Approach |
 |------|----------|
-| **Throughput** | Kafka decouples ingestion from processing, handles 12.4k req/s burst traffic |
+| **Throughput** | Kafka decouples ingestion from processing so ingestion can scale horizontally (design target, not a load-tested benchmark) |
 | **Low Latency** | WebSocket push (not polling) ensures dashboard updates in real-time |
 | **Storage Efficiency** | TimescaleDB continuous aggregates pre-compute rollups, raw data compressed + aged out |
 | **Detection Accuracy** | Z-score anomaly detection with rolling statistics, per-service calibration |
@@ -170,7 +169,7 @@ Cloud-native applications consist of dozens of microservices. When latency spike
 │  Partitions: by      │          │
 │  service_id          │          │
 │                      │          │
-│  12.4k msg/s         │          │
+│  simulated demo         │          │
 │  throughput           │          │
 └──────────┬───────────┘          │
            │                      │
@@ -285,7 +284,7 @@ POST /api/metrics/ingest
 │   unit, tags)           │     │  • If |Z| > 3.0:           │
 │  VALUES (...)           │     │    → Create alert           │
 │                         │     │    → WebSocket broadcast    │
-│  ~12,400 inserts/sec    │     │    → Check cooldown (5min)  │
+│  batch inserts          │     │    → Check cooldown (5min)  │
 └─────────────────────────┘     └────────────────────────────┘
 ```
 
@@ -464,7 +463,7 @@ Indexes:
 |-----------|-----------|-----|
 | **Runtime** | Node.js 20 (TypeScript) | Event-driven, high-throughput I/O for metric ingestion |
 | **API Framework** | Express 4.18 | Lightweight, middleware ecosystem, battle-tested |
-| **Streaming** | Apache Kafka (KafkaJS) | Handles 12.4k msg/s, partitioning by service_id, replay capability |
+| **Streaming** | Apache Kafka (KafkaJS) | Partitioning by service_id, replay capability (full Docker stack; not used in hosted demo) |
 | **Time-Series DB** | TimescaleDB 2.13 | PostgreSQL extension, hypertables, continuous aggregates, compression |
 | **Cache** | Redis 7 (ioredis) | Metric caching, alert deduplication, cooldown timers |
 | **WebSocket** | ws (native) | Low-overhead, binary frames, real-time dashboard push |
@@ -495,19 +494,21 @@ Indexes:
 
 ---
 
-## 📊 Performance Metrics
+## 📊 Performance Notes
 
-| Metric | Value |
+These are design parameters of the code, **not measured production
+benchmarks**. The throughput figures displayed in the hosted demo are
+generated by the simulator.
+
+| Parameter | Value |
 |--------|-------|
-| Metric ingestion throughput | **12,400 req/s** |
-| Kafka message processing | **< 50ms** per batch |
-| Health check interval | **30 seconds** |
-| Anomaly detection latency | **< 10ms** per metric |
-| Dashboard WebSocket push | **Real-time** (< 100ms) |
-| TimescaleDB query (1-hour window) | **< 50ms** |
-| Continuous aggregate refresh | **1 minute** |
-| Services monitored | **26** |
+| Simulated services | **26** |
+| Simulator tick (demo mode) | **every 2s** |
+| Health check interval (full stack) | **30 seconds** |
+| Anomaly detection | Z-score, threshold |Z| > 3.0 |
+| Dashboard updates | WebSocket push + polling fallback |
 | Alert cooldown | **5 minutes** |
+| Hosted demo cold start | **~30-60s** (free-tier backend sleeps when idle) |
 
 ---
 
