@@ -2,12 +2,32 @@ import dotenv from 'dotenv';
 
 dotenv.config();
 
+// CORS_ORIGIN: comma-separated allowlist, e.g.
+// CORS_ORIGIN=https://sentinel.vercel.app,http://localhost:3000
+// Unset (or "*") allows any origin — fine for the public demo, set it in production.
+const corsOrigins = (process.env.CORS_ORIGIN || '*')
+  .split(',')
+  .map((origin) => origin.trim())
+  .filter(Boolean);
+
 export const config = {
   nodeEnv: process.env.NODE_ENV || 'development',
+  // Demo mode (free-tier hosting): no Kafka/Redis required, the metric
+  // simulator runs in-process, API-key auth is bypassed (the dashboard sends
+  // no key), and if no database is reachable the API serves the same shapes
+  // from an in-memory store seeded with the 26 demo services.
+  demoMode: process.env.DEMO_MODE === 'true',
   port: parseInt(process.env.PORT || '4000', 10),
   wsPort: parseInt(process.env.WS_PORT || '4001', 10),
+  corsOrigin: (corsOrigins.length === 1 && corsOrigins[0] === '*'
+    ? '*'
+    : corsOrigins) as string | string[],
 
   database: {
+    // True only when DATABASE_URL was explicitly provided. In demo mode an
+    // unset DATABASE_URL means "run fully in-memory" instead of trying (and
+    // failing) to reach the localhost default below.
+    configured: Boolean(process.env.DATABASE_URL),
     url: process.env.DATABASE_URL || 'postgresql://sentinel_user:sentinel_pass_2024@localhost:5432/sentinel',
     host: process.env.DB_HOST || 'localhost',
     port: parseInt(process.env.DB_PORT || '5432', 10),

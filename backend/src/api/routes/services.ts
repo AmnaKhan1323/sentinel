@@ -1,11 +1,17 @@
 import { Router, Request, Response } from 'express';
 import { query } from '../../database/connection';
+import { demoStore, isDemoStoreEnabled } from '../../demo/store';
 import { logger } from '../../utils/logger';
 
 const router = Router();
 
 // GET / - List all services
 router.get('/', async (_req: Request, res: Response) => {
+  if (isDemoStoreEnabled()) {
+    const data = demoStore.listServices();
+    res.json({ data, total: data.length });
+    return;
+  }
   try {
     const result = await query(
       'SELECT * FROM services ORDER BY name ASC'
@@ -19,6 +25,12 @@ router.get('/', async (_req: Request, res: Response) => {
 
 // GET /:id - Service detail with recent metrics and health history
 router.get('/:id', async (req: Request, res: Response) => {
+  if (isDemoStoreEnabled()) {
+    const data = demoStore.getServiceDetail(req.params.id);
+    if (!data) { res.status(404).json({ error: 'Service not found' }); return; }
+    res.json({ data });
+    return;
+  }
   try {
     const { id } = req.params;
 
@@ -82,6 +94,16 @@ router.post('/', async (req: Request, res: Response) => {
       return;
     }
 
+    if (isDemoStoreEnabled()) {
+      const created = demoStore.createService(req.body);
+      if (!created) {
+        res.status(409).json({ error: 'Service with this name already exists' });
+        return;
+      }
+      res.status(201).json({ data: created });
+      return;
+    }
+
     const result = await query(
       `INSERT INTO services (name, host, port, environment, region)
        VALUES ($1, $2, $3, $4, $5)
@@ -102,6 +124,12 @@ router.post('/', async (req: Request, res: Response) => {
 
 // PUT /:id - Update service
 router.put('/:id', async (req: Request, res: Response) => {
+  if (isDemoStoreEnabled()) {
+    const updated = demoStore.updateService(req.params.id, req.body);
+    if (!updated) { res.status(404).json({ error: 'Service not found' }); return; }
+    res.json({ data: updated });
+    return;
+  }
   try {
     const { id } = req.params;
     const { name, host, port, environment, region } = req.body;
@@ -133,6 +161,14 @@ router.put('/:id', async (req: Request, res: Response) => {
 
 // DELETE /:id - Delete service
 router.delete('/:id', async (req: Request, res: Response) => {
+  if (isDemoStoreEnabled()) {
+    if (!demoStore.deleteService(req.params.id)) {
+      res.status(404).json({ error: 'Service not found' });
+      return;
+    }
+    res.json({ message: 'Service deleted successfully' });
+    return;
+  }
   try {
     const { id } = req.params;
 
@@ -152,6 +188,16 @@ router.delete('/:id', async (req: Request, res: Response) => {
 
 // GET /:id/health-history - Health check history
 router.get('/:id/health-history', async (req: Request, res: Response) => {
+  if (isDemoStoreEnabled()) {
+    res.json({
+      data: demoStore.getHealthHistory(
+        req.params.id,
+        parseInt(req.query.limit as string) || 50,
+        parseInt(req.query.offset as string) || 0
+      ),
+    });
+    return;
+  }
   try {
     const { id } = req.params;
     const { limit, offset } = req.query;

@@ -45,7 +45,7 @@ export default function ServiceCard({ service }: ServiceCardProps) {
           </div>
         </div>
 
-        <div className="grid grid-cols-4 gap-3">
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
           <div>
             <p className="text-[10px] text-sentinel-text-dim uppercase tracking-wider">Latency</p>
             <p className={cn(

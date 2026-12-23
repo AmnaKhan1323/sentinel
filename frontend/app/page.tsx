@@ -16,9 +16,9 @@ import { useMemo } from 'react';
 export default function DashboardPage() {
   useSocket();
 
-  const { data: stats, isLoading: statsLoading } = useDashboardStats();
-  const { data: services, isLoading: servicesLoading } = useServiceOverview();
-  const { data: alertsData, isLoading: alertsLoading } = useAlerts({ limit: 20 });
+  const { data: stats, isLoading: statsLoading, isError: statsError, refetch: refetchStats } = useDashboardStats();
+  const { data: services, isLoading: servicesLoading, refetch: refetchServices } = useServiceOverview();
+  const { data: alertsData, refetch: refetchAlerts } = useAlerts({ limit: 20 });
 
   const latencyHistory = useDashboardStore((s) => s.latencyHistory);
 
@@ -61,7 +61,33 @@ export default function DashboardPage() {
     return points.slice(-30);
   }, [latencyHistory]);
 
-  if (statsLoading && servicesLoading) return <FullPageSpinner />;
+  const retryAll = () => {
+    void refetchStats();
+    void refetchServices();
+    void refetchAlerts();
+  };
+
+  if (statsLoading && servicesLoading) return <FullPageSpinner onRetry={retryAll} />;
+
+  if (statsError && !stats && !services) {
+    return (
+      <div className="flex items-center justify-center min-h-[400px] px-4">
+        <div className="text-center max-w-md space-y-3">
+          <h1 className="text-xl font-bold text-white">Demo server is waking up</h1>
+          <p className="text-sm text-sentinel-text-muted">
+            The free-tier backend sleeps when idle and can take up to a minute to
+            start. This page retries automatically — or tap below to try again now.
+          </p>
+          <button
+            onClick={retryAll}
+            className="px-4 py-2 rounded-lg bg-sentinel-accent/10 border border-sentinel-accent/30 text-sm font-medium text-sentinel-accent hover:bg-sentinel-accent/20 transition-colors"
+          >
+            Retry now
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   const fallbackStats: DashboardStats = {
     total_services: 0,

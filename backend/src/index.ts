@@ -5,7 +5,9 @@ import morgan from 'morgan';
 import http from 'http';
 import { config } from './config';
 import { logger } from './utils/logger';
-import { initializeDatabase } from './database/connection';
+import { initializeDatabase, isDatabaseAvailable } from './database/connection';
+import { setDemoStoreEnabled, isDemoStoreEnabled } from './demo/store';
+import { startDemoSimulator, stopDemoSimulator } from './simulator';
 import { initWebSocketServer } from './api/websocket';
 import { requestLogger, errorHandler, rateLimiter, apiKeyAuth } from './api/middleware';
 import { metricCollector } from './ingestion/collector';
@@ -22,7 +24,8 @@ const app = express();
 
 // ── Middleware ─────────────────────────────────────────────
 app.use(helmet());
-app.use(cors({ origin: '*', methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH'] }));
+// CORS_ORIGIN env: comma-separated allowlist, default '*' (public demo).
+app.use(cors({ origin: config.corsOrigin, methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH'] }));
 app.use(express.json({ limit: '10mb' }));
 app.use(morgan('combined', { stream: { write: (msg) => logger.info(msg.trim()) } }));
 app.use(requestLogger);
@@ -34,6 +37,12 @@ app.get('/health', (_req, res) => {
   res.json({
     status: 'ok',
     service: 'sentinel-backend',
+    demo_mode: config.demoMode,
+    database: isDemoStoreEnabled()
+      ? 'in-memory'
+      : isDatabaseAvailable()
+        ? 'connected'
+        : 'unavailable',
     uptime: process.uptime(),
     timestamp: new Date().toISOString(),
   });
@@ -53,33 +62,60 @@ async function bootstrap(): Promise<void> {
   try {
     logger.info('Starting Sentinel Infrastructure Monitor...');
 
-    // 1. Initialize database schema
-    await initializeDatabase();
-    logger.info('Database initialized');
-
-    // 2. Connect Kafka producer
-    try {
-      await kafkaProducer.connect();
-      logger.info('Kafka producer connected');
-    } catch (err: any) {
-      logger.warn('Kafka producer unavailable — running without streaming', { error: err.message });
+    // 1. Initialize database schema. In demo mode this is non-fatal: with
+    //    no DATABASE_URL (or an unreachable one) the API serves the same
+    //    shapes from the in-memory demo store instead of exiting.
+    let databaseReady = false;
+    if (config.demoMode && !config.database.configured) {
+      logger.info('DEMO_MODE with no DATABASE_URL — using in-memory demo store');
+    } else {
+      try {
+        await initializeDatabase();
+        databaseReady = true;
+        logger.info('Database initialized');
+      } catch (err: any) {
+        if (!config.demoMode) throw err;
+        logger.warn('Database unavailable in demo mode — using in-memory demo store', {
+          error: err.message,
+        });
+      }
     }
+    const useInMemoryStore = config.demoMode && !databaseReady;
+    setDemoStoreEnabled(useInMemoryStore);
 
-    // 3. Start Kafka consumer
-    try {
-      await kafkaConsumer.start();
-      logger.info('Kafka consumer started');
-    } catch (err: any) {
-      logger.warn('Kafka consumer unavailable — running without processing', { error: err.message });
+    if (config.demoMode) {
+      // 2-5 (demo). No Kafka, collector or health checker: the simulator
+      // runs in-process, seeds the 26 services (DB or in-memory), ticks
+      // metrics every 2s and owns service status + WS broadcasts.
+      await startDemoSimulator(useInMemoryStore);
+      logger.info(
+        `Demo simulator started in-process (${useInMemoryStore ? 'in-memory store' : 'database'})`
+      );
+    } else {
+      // 2. Connect Kafka producer
+      try {
+        await kafkaProducer.connect();
+        logger.info('Kafka producer connected');
+      } catch (err: any) {
+        logger.warn('Kafka producer unavailable — running without streaming', { error: err.message });
+      }
+
+      // 3. Start Kafka consumer
+      try {
+        await kafkaConsumer.start();
+        logger.info('Kafka consumer started');
+      } catch (err: any) {
+        logger.warn('Kafka consumer unavailable — running without processing', { error: err.message });
+      }
+
+      // 4. Start metric collector flush loop
+      metricCollector.start();
+      logger.info('Metric collector started');
+
+      // 5. Start health checker cron
+      healthChecker.start();
+      logger.info('Health checker started');
     }
-
-    // 4. Start metric collector flush loop
-    metricCollector.start();
-    logger.info('Metric collector started');
-
-    // 5. Start health checker cron
-    healthChecker.start();
-    logger.info('Health checker started');
 
     // 6. Create HTTP server & attach WebSocket
     const server = http.createServer(app);
@@ -90,16 +126,19 @@ async function bootstrap(): Promise<void> {
     server.listen(config.port, () => {
       logger.info(`Sentinel backend listening on port ${config.port}`);
       logger.info(`WebSocket available at ws://localhost:${config.port}/ws`);
-      logger.info(`Environment: ${config.nodeEnv}`);
+      logger.info(`Environment: ${config.nodeEnv}${config.demoMode ? ' (DEMO_MODE)' : ''}`);
     });
 
     // ── Graceful shutdown ───────────────────────────────────
     const shutdown = async (signal: string) => {
       logger.info(`Received ${signal} — shutting down gracefully...`);
-      healthChecker.stop();
-      metricCollector.stop();
-      await kafkaConsumer.stop();
-      await kafkaProducer.disconnect();
+      stopDemoSimulator();
+      if (!config.demoMode) {
+        healthChecker.stop();
+        metricCollector.stop();
+        await kafkaConsumer.stop();
+        await kafkaProducer.disconnect();
+      }
       server.close(() => {
         logger.info('Server closed');
         process.exit(0);

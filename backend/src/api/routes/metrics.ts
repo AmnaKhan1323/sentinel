@@ -2,12 +2,31 @@ import { Router, Request, Response } from 'express';
 import { metricCollector } from '../../ingestion/collector';
 import { metricAggregator } from '../../processing/aggregator';
 import { logger } from '../../utils/logger';
+import { config } from '../../config';
+import { demoStore, isDemoStoreEnabled } from '../../demo/store';
 
 const router = Router();
 
 // POST /ingest - Ingest metrics from services
 router.post('/ingest', (req: Request, res: Response) => {
   try {
+    // Demo mode has no Kafka/collector: accept into the in-memory store
+    // when active, otherwise acknowledge without buffering for Kafka.
+    if (config.demoMode) {
+      const metrics = Array.isArray(req.body?.metrics) ? req.body.metrics : [req.body];
+      let accepted = 0;
+      for (const metric of metrics) {
+        if (!metric?.service_id || !metric?.metric_type || typeof metric.value !== 'number') {
+          continue;
+        }
+        if (!isDemoStoreEnabled() ||
+            demoStore.ingestMetric(metric.service_id, metric.metric_type, metric.value)) {
+          accepted++;
+        }
+      }
+      res.status(202).json({ accepted, errors: [], message: `Accepted ${accepted} metrics` });
+      return;
+    }
     const result = metricCollector.ingest(req.body);
     res.status(202).json({
       accepted: result.accepted,

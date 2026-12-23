@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="shieldGrad" x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#3b82f6"/>
+      <stop offset="100%" stop-color="#8b5cf6"/>
+    </linearGradient>
+    <linearGradient id="pulseGrad" x1="20" y1="24" x2="44" y2="40" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#22c55e"/>
+      <stop offset="100%" stop-color="#3b82f6"/>
+    </linearGradient>
+  </defs>
+  <!-- Shield body -->
+  <path d="M32 4L8 16v16c0 14.4 10.24 27.84 24 32 13.76-4.16 24-17.6 24-32V16L32 4z" fill="url(#shieldGrad)" opacity="0.15" stroke="url(#shieldGrad)" stroke-width="2" stroke-linejoin="round"/>
+  <!-- Inner shield -->
+  <path d="M32 10L14 19v12c0 11.2 7.68 21.6 18 24.8 10.32-3.2 18-13.6 18-24.8V19L32 10z" fill="url(#shieldGrad)" opacity="0.08"/>
+  <!-- Heartbeat/pulse line -->
+  <polyline points="16,34 24,34 28,24 32,42 36,28 40,36 48,36" stroke="url(#pulseGrad)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+  <!-- Center dot -->
+  <circle cx="32" cy="34" r="2" fill="#22c55e">
+  </circle>
+</svg>

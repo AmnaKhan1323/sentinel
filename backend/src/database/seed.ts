@@ -5,7 +5,7 @@ import dotenv from 'dotenv';
 
 dotenv.config();
 
-interface ServiceSeed {
+export interface ServiceSeed {
   name: string;
   host: string;
   port: number;
@@ -13,7 +13,9 @@ interface ServiceSeed {
   region: string;
 }
 
-const services: ServiceSeed[] = [
+/** The 26 demo services. Shared by the DB seed, the in-process simulator
+ *  (seeds them when a DB is present) and the in-memory demo store. */
+export const serviceSeeds: ServiceSeed[] = [
   { name: 'api-gateway', host: '10.0.1.10', port: 8080, environment: 'production', region: 'us-east-1' },
   { name: 'auth-service', host: '10.0.1.11', port: 8081, environment: 'production', region: 'us-east-1' },
   { name: 'user-service', host: '10.0.1.12', port: 8082, environment: 'production', region: 'us-east-1' },
@@ -59,7 +61,7 @@ async function seed(): Promise<void> {
     logger.info('Cleared existing data');
 
     // Insert services
-    for (const service of services) {
+    for (const service of serviceSeeds) {
       await pool.query(
         `INSERT INTO services (name, host, port, status, environment, region, last_heartbeat)
          VALUES ($1, $2, $3, 'healthy', $4, $5, NOW())
@@ -73,7 +75,7 @@ async function seed(): Promise<void> {
       );
     }
 
-    logger.info(`Seeded ${services.length} services`);
+    logger.info(`Seeded ${serviceSeeds.length} services`);
 
     // Create default alert rules for critical services
     const criticalServices = ['api-gateway', 'auth-service', 'payment-service', 'order-service'];
@@ -119,6 +121,10 @@ async function seed(): Promise<void> {
   }
 }
 
-seed()
-  .then(() => process.exit(0))
-  .catch(() => process.exit(1));
+// Only run when executed directly (`npm run db:seed`), not when imported
+// for `serviceSeeds` by the simulator / demo store.
+if (require.main === module) {
+  seed()
+    .then(() => process.exit(0))
+    .catch(() => process.exit(1));
+}

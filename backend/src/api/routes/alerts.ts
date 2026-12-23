@@ -1,11 +1,16 @@
 import { Router, Request, Response } from 'express';
 import { query } from '../../database/connection';
+import { demoStore, isDemoStoreEnabled } from '../../demo/store';
 import { logger } from '../../utils/logger';
 
 const router = Router();
 
 // GET / - List alerts with filters
 router.get('/', async (req: Request, res: Response) => {
+  if (isDemoStoreEnabled()) {
+    res.json(demoStore.listAlerts(req.query as Record<string, any>));
+    return;
+  }
   try {
     const { severity, acknowledged, service_id, start_date, end_date, limit, offset } = req.query;
 
@@ -88,6 +93,12 @@ router.get('/', async (req: Request, res: Response) => {
 
 // GET /:id - Alert detail
 router.get('/:id', async (req: Request, res: Response) => {
+  if (isDemoStoreEnabled()) {
+    const data = demoStore.getAlert(req.params.id);
+    if (!data) { res.status(404).json({ error: 'Alert not found' }); return; }
+    res.json({ data });
+    return;
+  }
   try {
     const { id } = req.params;
     const result = await query(
@@ -111,6 +122,13 @@ router.get('/:id', async (req: Request, res: Response) => {
 
 // PUT /:id/acknowledge - Acknowledge alert
 router.put('/:id/acknowledge', async (req: Request, res: Response) => {
+  if (isDemoStoreEnabled()) {
+    const data = demoStore.acknowledgeAlert(
+      req.params.id, req.body?.acknowledged_by || 'system');
+    if (!data) { res.status(404).json({ error: 'Alert not found' }); return; }
+    res.json({ data, message: 'Alert acknowledged' });
+    return;
+  }
   try {
     const { id } = req.params;
     const { acknowledged_by } = req.body;
@@ -135,6 +153,12 @@ router.put('/:id/acknowledge', async (req: Request, res: Response) => {
 
 // PUT /:id/resolve - Resolve alert
 router.put('/:id/resolve', async (req: Request, res: Response) => {
+  if (isDemoStoreEnabled()) {
+    const data = demoStore.resolveAlert(req.params.id);
+    if (!data) { res.status(404).json({ error: 'Alert not found' }); return; }
+    res.json({ data, message: 'Alert resolved' });
+    return;
+  }
   try {
     const { id } = req.params;
 
@@ -158,6 +182,10 @@ router.put('/:id/resolve', async (req: Request, res: Response) => {
 
 // GET /rules - List alert rules
 router.get('/rules/list', async (_req: Request, res: Response) => {
+  if (isDemoStoreEnabled()) {
+    res.json({ data: demoStore.listAlertRules() });
+    return;
+  }
   try {
     const result = await query(
       `SELECT r.*, s.name AS service_name
@@ -179,6 +207,11 @@ router.post('/rules', async (req: Request, res: Response) => {
 
     if (!metric_type || !threshold) {
       res.status(400).json({ error: 'metric_type and threshold are required' });
+      return;
+    }
+
+    if (isDemoStoreEnabled()) {
+      res.status(201).json({ data: demoStore.createAlertRule(req.body) });
       return;
     }
 
@@ -205,6 +238,12 @@ router.post('/rules', async (req: Request, res: Response) => {
 
 // PUT /rules/:id - Update alert rule
 router.put('/rules/:id', async (req: Request, res: Response) => {
+  if (isDemoStoreEnabled()) {
+    const data = demoStore.updateAlertRule(req.params.id, req.body);
+    if (!data) { res.status(404).json({ error: 'Alert rule not found' }); return; }
+    res.json({ data });
+    return;
+  }
   try {
     const { id } = req.params;
     const { metric_type, condition, threshold, severity, cooldown_minutes, enabled } = req.body;
@@ -231,6 +270,32 @@ router.put('/rules/:id', async (req: Request, res: Response) => {
   } catch (error: any) {
     logger.error('Failed to update alert rule', { error: error.message });
     res.status(500).json({ error: 'Failed to update alert rule' });
+  }
+});
+
+// DELETE /rules/:id - Delete alert rule
+router.delete('/rules/:id', async (req: Request, res: Response) => {
+  if (isDemoStoreEnabled()) {
+    if (!demoStore.deleteAlertRule(req.params.id)) {
+      res.status(404).json({ error: 'Alert rule not found' });
+      return;
+    }
+    res.json({ message: 'Alert rule deleted' });
+    return;
+  }
+  try {
+    const result = await query(
+      'DELETE FROM alert_rules WHERE id = $1 RETURNING id',
+      [req.params.id]
+    );
+    if (result.rows.length === 0) {
+      res.status(404).json({ error: 'Alert rule not found' });
+      return;
+    }
+    res.json({ message: 'Alert rule deleted' });
+  } catch (error: any) {
+    logger.error('Failed to delete alert rule', { error: error.message });
+    res.status(500).json({ error: 'Failed to delete alert rule' });
   }
 });
 

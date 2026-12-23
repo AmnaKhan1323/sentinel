@@ -151,7 +151,7 @@ export default function SettingsPage() {
         <CardHeader>
           <CardTitle>Monitoring Configuration</CardTitle>
         </CardHeader>
-        <div className="grid grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div className="rounded-lg bg-sentinel-surface p-4 border border-sentinel-border">
             <p className="text-xs text-sentinel-text-dim uppercase tracking-wider mb-1">
               Health Check Interval

@@ -12,6 +12,12 @@ html {
   color-scheme: dark;
 }
 
+html,
+body {
+  max-width: 100%;
+  overflow-x: hidden;
+}
+
 body {
   background-color: var(--sentinel-bg);
   color: #e5e7eb;

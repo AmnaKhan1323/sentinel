@@ -126,7 +126,10 @@ export class HealthChecker {
       const timeout = config.healthCheck.timeoutMs;
 
       // In demo/dev mode, simulate health checks since services aren't real
-      if (config.nodeEnv === 'development' || config.nodeEnv === 'demo') {
+      // (the seeded hosts are fake 10.0.x.x addresses). In DEMO_MODE the
+      // backend normally skips this checker entirely and lets the
+      // simulator own service status; this keeps it safe if re-enabled.
+      if (config.demoMode || config.nodeEnv === 'development' || config.nodeEnv === 'demo') {
         // Simulate mostly healthy with occasional issues
         const rand = Math.random();
         setTimeout(() => {

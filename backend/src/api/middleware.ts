@@ -73,8 +73,9 @@ export function rateLimiter(req: Request, res: Response, next: NextFunction): vo
 
 // API Key validation
 export function apiKeyAuth(req: Request, res: Response, next: NextFunction): void {
-  // Skip auth for health endpoint and in development
-  if (req.path === '/health' || config.nodeEnv === 'development') {
+  // Skip auth for health endpoint, in development, and in demo mode
+  // (the public dashboard sends no API key).
+  if (req.path === '/health' || config.nodeEnv === 'development' || config.demoMode) {
     next();
     return;
   }
@@ -94,9 +95,7 @@ export function apiKeyAuth(req: Request, res: Response, next: NextFunction): voi
 
 // CORS options
 export const corsOptions = {
-  origin: config.nodeEnv === 'production'
-    ? ['http://localhost:3000']
-    : '*',
+  origin: config.corsOrigin,
   methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
   allowedHeaders: ['Content-Type', 'Authorization', 'X-API-Key'],
   credentials: true,

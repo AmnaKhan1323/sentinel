@@ -59,7 +59,7 @@ export default function ServiceDetail({ service }: ServiceDetailProps) {
         </div>
 
         {/* Quick metrics */}
-        <div className="grid grid-cols-4 gap-4 mt-6">
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mt-6">
           <div className="rounded-lg bg-sentinel-surface p-3 border border-sentinel-border">
             <p className="text-[10px] text-sentinel-text-dim uppercase tracking-wider">Avg Latency</p>
             <p className="text-lg font-mono font-bold text-sentinel-text mt-1">
@@ -112,7 +112,7 @@ export default function ServiceDetail({ service }: ServiceDetailProps) {
 
       {/* Percentile gauges */}
       {lastP && (
-        <div className="grid grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
           <PercentileGauge label="p50 (Median)" value={lastP.p50} max={500} color="#22c55e" />
           <PercentileGauge label="p95" value={lastP.p95} max={1000} color="#f59e0b" />
           <PercentileGauge label="p99" value={lastP.p99} max={2000} color="#ef4444" />

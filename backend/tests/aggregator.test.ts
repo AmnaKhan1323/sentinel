@@ -212,7 +212,7 @@ describe('MetricAggregator', () => {
 
       expect(metrics).toHaveLength(1);
       expect(mockQuery).toHaveBeenCalledWith(
-        expect.stringContaining('time_bucket'),
+        expect.stringContaining('to_timestamp(floor(extract(epoch from time)'),
         expect.arrayContaining(['svc-1'])
       );
     });

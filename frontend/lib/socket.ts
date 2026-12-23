@@ -14,7 +14,7 @@ export function getSocket(): Socket {
       reconnectionAttempts: Infinity,
       reconnectionDelay: 1000,
       reconnectionDelayMax: 10000,
-      timeout: 10000,
+      timeout: 60000, // free-tier backend cold start can take 30-60s
       autoConnect: false,
     });
   }

@@ -5,6 +5,7 @@ import { usePathname } from 'next/navigation';
 import { cn } from '@/lib/utils';
 import {
   LayoutDashboard,
+  X,
   Server,
   AlertTriangle,
   ShieldAlert,
@@ -20,22 +21,35 @@ const navItems = [
   { href: '/settings', label: 'Settings', icon: Settings },
 ];
 
-export default function Sidebar() {
+export default function Sidebar({ open = false, onClose }: { open?: boolean; onClose?: () => void }) {
   const pathname = usePathname();
 
   return (
-    <aside className="fixed left-0 top-0 z-40 h-screen w-64 border-r border-sentinel-border bg-sentinel-surface/95 backdrop-blur-xl flex flex-col">
+    <aside
+      aria-label="Primary navigation"
+      className={cn(
+        'fixed left-0 top-0 z-40 h-screen w-64 max-w-[85vw] border-r border-sentinel-border bg-sentinel-surface/95 backdrop-blur-xl flex flex-col transition-transform duration-300 lg:translate-x-0',
+        open ? 'translate-x-0' : '-translate-x-full'
+      )}
+    >
       {/* Logo */}
       <div className="flex items-center gap-3 px-6 py-5 border-b border-sentinel-border">
         <div className="flex items-center justify-center w-9 h-9 rounded-lg bg-sentinel-accent/10 border border-sentinel-accent/20">
           <Activity className="w-5 h-5 text-sentinel-accent" />
         </div>
-        <div>
+        <div className="min-w-0 flex-1">
           <h1 className="text-lg font-bold text-white tracking-tight">Sentinel</h1>
           <p className="text-[10px] text-sentinel-text-dim uppercase tracking-[0.2em]">
             Infrastructure Monitor
           </p>
         </div>
+        <button
+          onClick={onClose}
+          aria-label="Close navigation menu"
+          className="p-2 rounded-lg hover:bg-sentinel-card transition-colors lg:hidden"
+        >
+          <X className="w-5 h-5 text-sentinel-text-muted" />
+        </button>
       </div>
 
       {/* Navigation */}
@@ -49,6 +63,7 @@ export default function Sidebar() {
             <Link
               key={item.href}
               href={item.href}
+              onClick={onClose}
               className={cn(
                 'flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-all duration-200',
                 isActive

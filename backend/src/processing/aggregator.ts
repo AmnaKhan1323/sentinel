@@ -1,6 +1,7 @@
 import { query } from '../database/connection';
 import { logger } from '../utils/logger';
 import { PercentileData, DashboardStats, ServiceOverview } from '../models/types';
+import { demoStore, isDemoStoreEnabled } from '../demo/store';
 
 export class MetricAggregator {
   async getPercentiles(
@@ -8,6 +9,9 @@ export class MetricAggregator {
     metricType: string = 'latency',
     timeRange: string = '1h'
   ): Promise<PercentileData[]> {
+    if (isDemoStoreEnabled()) {
+      return demoStore.getPercentiles(serviceId, metricType, timeRange) as PercentileData[];
+    }
     const intervalMap: Record<string, string> = {
       '1h': '1 hour',
       '6h': '6 hours',
@@ -23,7 +27,7 @@ export class MetricAggregator {
     try {
       const result = await query(
         `SELECT
-           time_bucket($1::interval, time) AS time,
+           to_timestamp(floor(extract(epoch from time) / $1::double precision) * $1::double precision) AS time,
            percentile_cont(0.50) WITHIN GROUP (ORDER BY value) AS p50,
            percentile_cont(0.95) WITHIN GROUP (ORDER BY value) AS p95,
            percentile_cont(0.99) WITHIN GROUP (ORDER BY value) AS p99
@@ -31,7 +35,7 @@ export class MetricAggregator {
          WHERE service_id = $2
            AND metric_type = $3
            AND time > NOW() - $4::interval
-         GROUP BY time_bucket($1::interval, time)
+         GROUP BY 1
          ORDER BY time ASC`,
         [bucketSize, serviceId, metricType, interval]
       );
@@ -49,6 +53,9 @@ export class MetricAggregator {
   }
 
   async getDashboardStats(): Promise<DashboardStats> {
+    if (isDemoStoreEnabled()) {
+      return demoStore.getDashboardStats() as DashboardStats;
+    }
     try {
       const serviceStats = await query(`
         SELECT
@@ -121,6 +128,9 @@ export class MetricAggregator {
   }
 
   async getServiceOverview(): Promise<ServiceOverview[]> {
+    if (isDemoStoreEnabled()) {
+      return demoStore.getServiceOverview() as ServiceOverview[];
+    }
     try {
       const result = await query(`
         SELECT
@@ -172,6 +182,9 @@ export class MetricAggregator {
     metricType?: string,
     timeRange: string = '1h'
   ): Promise<any[]> {
+    if (isDemoStoreEnabled()) {
+      return demoStore.getServiceMetrics(serviceId, metricType, timeRange);
+    }
     const intervalMap: Record<string, string> = {
       '1h': '1 hour',
       '6h': '6 hours',
@@ -183,7 +196,7 @@ export class MetricAggregator {
 
     let sql = `
       SELECT
-        time_bucket($1::interval, time) AS time,
+        to_timestamp(floor(extract(epoch from time) / $1::double precision) * $1::double precision) AS time,
         metric_type,
         AVG(value) AS avg_value,
         MIN(value) AS min_value,
@@ -200,7 +213,7 @@ export class MetricAggregator {
       params.push(metricType);
     }
 
-    sql += ` GROUP BY time_bucket($1::interval, time), metric_type ORDER BY time ASC`;
+    sql += ` GROUP BY 1, metric_type ORDER BY time ASC`;
 
     try {
       const result = await query(sql, params);
@@ -211,16 +224,17 @@ export class MetricAggregator {
     }
   }
 
-  private getBucketSize(timeRange: string): string {
-    const bucketMap: Record<string, string> = {
-      '1h': '1 minute',
-      '6h': '5 minutes',
-      '12h': '10 minutes',
-      '24h': '15 minutes',
-      '7d': '1 hour',
-      '30d': '6 hours',
+  /** Bucket width in seconds (epoch-floor bucketing, plain-Postgres safe). */
+  private getBucketSize(timeRange: string): number {
+    const bucketMap: Record<string, number> = {
+      '1h': 60,
+      '6h': 5 * 60,
+      '12h': 10 * 60,
+      '24h': 15 * 60,
+      '7d': 60 * 60,
+      '30d': 6 * 60 * 60,
     };
-    return bucketMap[timeRange] || '1 minute';
+    return bucketMap[timeRange] || 60;
   }
 }
 
