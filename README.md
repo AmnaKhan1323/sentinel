@@ -75,7 +75,7 @@ Open the [live demo](https://sentinel-nine-blue-75.vercel.app) to see the dashbo
 | 🧠 **Anomaly Detection** | Z-score based detection for latency spikes, gradual degradation, and service flatlines |
 | 🚨 **Automated Alerting** | Configurable alert rules with severity levels (critical/warning/info) and cooldown periods |
 | 💚 **Health Checks** | Periodic HTTP health checks (30s interval) with status tracking (healthy/degraded/down) |
-| 📈 **Kafka Ingestion (full stack)** | Batch metric ingestion through Kafka in the Docker deployment; the hosted demo simulates throughput in-process (the ~12.4k req/s figure shown in the UI is simulated, not a measured production benchmark) |
+| 📈 **Kafka Ingestion (full stack)** | Batch metric ingestion through Kafka in the Docker deployment; the hosted demo simulates throughput in-process (throughput shown in the UI is simulated in-process (observed ~1.7k req/s in the hosted demo), not a measured production benchmark) |
 | ⏱️ **Time-Series Storage** | TimescaleDB hypertables with continuous aggregates for 1-min and 1-hour rollups |
 | 🔴 **Incident Management** | Create, track, and resolve incidents with affected service mapping |
 | 🌙 **Monitoring Dashboard** | Premium dark UI inspired by Datadog and Grafana with real-time WebSocket updates |
